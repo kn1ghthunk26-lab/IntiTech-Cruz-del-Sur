@@ -1,0 +1,16 @@
+﻿node_modules/
+dist/
+build/
+
+.env
+.env.*
+!.env.example
+
+*.log
+npm-debug.log*
+
+database/backups/
+*.dump
+
+.DS_Store
+Thumbs.db
