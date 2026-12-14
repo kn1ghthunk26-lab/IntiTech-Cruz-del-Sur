@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import './tema.css'
 import './responsive.css'
@@ -6,7 +6,7 @@ import { Extras, Contacto, Pago } from './Extras'
 import { CiudadImg } from './Ciudades'
 import { Carrusel } from './Carrusel'
 import { BusImg, FlotaDetalle, resumenDe } from './Flota'
-import { useCiudades, buscarViajes, obtenerAsientos, hoyLocal, horaDe, fechaDe } from './api'
+import { useCiudades, buscarViajes, obtenerAsientos, reservarAsientos, hoyLocal, horaDe, fechaDe } from './api'
 import {
   SERVICIOS,
   SERVICIOS_INICIO,
@@ -1078,15 +1078,23 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId 
 }
 
 function DatosPasajero({ datos, setDatos, volver, continuar }) {
+  const [guardando, setGuardando] = useState(false)
+  const [errorServidor, setErrorServidor] = useState('')
   const [errores, setErrores] = useState({})
 
   function enviar(event) {
     event.preventDefault()
     const e = {}
-    if (!datos.nombre.trim()) e.nombre = 'Escribe un nombre (puede ser ficticio).'
-    if (!datos.documento.trim()) e.documento = 'Escribe un número de documento ficticio.'
+    if (datos.nombre.trim().split(/\s+/).length < 2) e.nombre = 'Escribe nombres y apellidos (puede ser ficticio).'
+    if (datos.documento.trim().length !== 8 || /\D/.test(datos.documento.trim())) e.documento = 'El documento debe tener 8 d\u00edgitos (ficticio).'
     setErrores(e)
-    if (Object.keys(e).length === 0) continuar()
+    if (Object.keys(e).length === 0 && !guardando) {
+      setGuardando(true)
+      setErrorServidor('')
+      Promise.resolve(continuar())
+        .catch((err) => setErrorServidor(err.message || 'No se pudo guardar la simulaci\u00f3n.'))
+        .finally(() => setGuardando(false))
+    }
   }
 
   return (
@@ -1096,7 +1104,7 @@ function DatosPasajero({ datos, setDatos, volver, continuar }) {
       <AvisoSimulacion />
       <form className="panel formulario" onSubmit={enviar} noValidate>
         <label className="campo">
-          Nombre ficticio
+          Nombres y apellidos (ficticios)
           <input
             className={errores.nombre ? 'invalido' : ''}
             value={datos.nombre}
@@ -1114,6 +1122,7 @@ function DatosPasajero({ datos, setDatos, volver, continuar }) {
           <ErrorCampo texto={errores.documento} />
         </label>
         <p className="texto-suave">No escribas datos personales reales.</p>
+        <ErrorCampo texto={errorServidor} />
         <div className="botones-fila">
           <button type="button" className="btn btn-borde" onClick={volver}>
             ← Volver
@@ -1149,6 +1158,14 @@ function Resumen({ busqueda, servicio, viaje, asientos, volver, nueva, irPago })
               <dt>Salida</dt>
               <dd>
                 {horaDe(viaje.salida)}
+              </dd>
+            </>
+          )}
+          {viaje && viaje.codigoReserva && (
+            <>
+              <dt>{'C\u00f3digo de simulaci\u00f3n'}</dt>
+              <dd>
+                {viaje.codigoReserva} (vence en {viaje.vence} min)
               </dd>
             </>
           )}
@@ -1351,10 +1368,21 @@ function App() {
     irA('servicio')
   }
 
-  function confirmarResumen() {
+  async function confirmarResumen() {
+    let real = null
+    if (viaje) {
+      const partes = pasajeroSim.nombre.trim().split(/\s+/)
+      const k = partes.length >= 3 ? partes.length - 2 : 1
+      real = await reservarAsientos(viaje.id, asientos, {
+        nombres: partes.slice(0, k).join(' '),
+        apellidos: partes.slice(k).join(' '),
+        dni: pasajeroSim.documento.trim(),
+      })
+      setViaje({ ...viaje, codigoReserva: real.codigo, vence: real.minutos })
+    }
     const s = SERVICIOS.find((x) => x.nombre === servicio)
     const tarifa = viaje ? viaje.precio : s.tarifa
-    const codigo = 'SIM-' + String(simulaciones.length + 1).padStart(3, '0')
+    const codigo = real ? real.codigo : 'SIM-' + String(simulaciones.length + 1).padStart(3, '0')
     setSimulaciones([
       {
         codigo,

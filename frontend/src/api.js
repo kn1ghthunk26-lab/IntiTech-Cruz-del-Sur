@@ -58,3 +58,19 @@ export function useCiudades() {
 
   return { ciudades, enLinea }
 }
+
+// Guarda la simulacion: reserva los asientos (vencen a los 30 minutos)
+export async function reservarAsientos(idViaje, asientos, pasajero) {
+  const r = await fetch(`${API_URL}/viajes/${encodeURIComponent(idViaje)}/reservas`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ asientos, pasajero }),
+  })
+  const json = await r.json().catch(() => ({}))
+  if (!r.ok || !json.ok) {
+    const e = new Error(json.error || 'Error del servidor')
+    e.status = r.status
+    throw e
+  }
+  return json.datos
+}
