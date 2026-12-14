@@ -46,16 +46,16 @@ FROM unnest(ARRAY['Cruzero Suite','Cruzero Evolution','Cruzero Plus','Confort Su
 INSERT INTO asiento (id_bus, numero, piso, tipo)
 SELECT b.id_bus, g, 1, 'NORMAL' FROM bus b, generate_series(1, 40) g;
 
--- Rutas Lima -> cada ciudad (distancia y duración sin definir: dato pendiente)
+-- Rutas entre todas las ciudades, en ambos sentidos (distancia y duración sin definir: dato pendiente)
 INSERT INTO ruta (id_ciudad_origen, id_ciudad_destino, id_terminal_origen, id_terminal_destino)
 SELECT o.id_ciudad, d.id_ciudad, to_.id_terminal, td_.id_terminal
 FROM ciudad o
-JOIN ciudad d ON d.nombre <> 'Lima'
+JOIN ciudad d ON d.id_ciudad <> o.id_ciudad
 JOIN terminal to_ ON to_.id_ciudad = o.id_ciudad
-JOIN terminal td_ ON td_.id_ciudad = d.id_ciudad
-WHERE o.nombre = 'Lima';
+JOIN terminal td_ ON td_.id_ciudad = d.id_ciudad;
 
--- Viajes: 14 días, tres salidas diarias por ruta (servicios distintos, rotando entre los 6 buses).
+-- Viajes: 14 días desde que se ejecuta este script.
+-- Rutas con Lima: 3 salidas diarias (servicios distintos). Resto de rutas: 1 salida diaria.
 -- Hora de salida y tarifa según el servicio (tarifas de demostración).
 INSERT INTO viaje (id_ruta, id_bus, fecha_salida, fecha_llegada, estado, precio_base, id_terminal_salida, id_terminal_llegada)
 SELECT r.id_ruta, b.id_bus,
@@ -63,8 +63,10 @@ SELECT r.id_ruta, b.id_bus,
        (CURRENT_DATE + d.n) + h.hora + INTERVAL '14 hours',
        'PROGRAMADO', h.tarifa, r.id_terminal_origen, r.id_terminal_destino
 FROM ruta r
+JOIN ciudad co ON co.id_ciudad = r.id_ciudad_origen
+JOIN ciudad cd ON cd.id_ciudad = r.id_ciudad_destino
 CROSS JOIN generate_series(0, 13) AS d(n)
-CROSS JOIN generate_series(0, 2) AS k(n)
+CROSS JOIN LATERAL generate_series(0, CASE WHEN 'Lima' IN (co.nombre, cd.nombre) THEN 2 ELSE 0 END) AS k(n)
 JOIN LATERAL (
   SELECT b2.* FROM bus b2 ORDER BY b2.id_bus
   OFFSET ((r.id_ruta + d.n + k.n * 2) % (SELECT COUNT(*) FROM bus)) LIMIT 1
