@@ -239,4 +239,13 @@ export const FLOTA = [
     ],
     notas: ['Acceso a salón VIP en terminal de Javier Prado.', NOTA_FLOTA],
   },
+  {
+    nombre: 'Cruzero Plus',
+    img: '/assets/buses/cruzero-plus.jpg',
+    fondo: 'oscuro',
+    ilustrativa: true, // imagen editada a partir de otro bus: no es una foto real de este servicio
+    resumen: 'Prestaciones pendientes de validación',
+    items: [],
+    notas: [],
+  },
 ]

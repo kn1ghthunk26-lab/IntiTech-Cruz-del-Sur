@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { FLOTA } from './data'
 
+const SIN_DATOS = 'Descripción pendiente de validación.'
+
+export function resumenDe(nombre) {
+  const f = FLOTA.find((x) => x.nombre === nombre)
+  return f ? f.resumen : SIN_DATOS
+}
+
 // Foto del bus; si el servicio no tiene foto se muestra un recuadro de muestra.
 export function BusImg({ nombre }) {
   const f = FLOTA.find((x) => x.nombre === nombre)
@@ -8,6 +15,7 @@ export function BusImg({ nombre }) {
   return (
     <div className={`bus-foto ${f.fondo}`}>
       <img src={f.img} alt={`Bus ${f.nombre}`} loading="lazy" />
+      {f.ilustrativa && <span className="bus-etiqueta">Imagen ilustrativa</span>}
     </div>
   )
 }
@@ -135,14 +143,18 @@ export function FlotaDetalle({ inicial = 0 }) {
           <h3>{f.nombre}</h3>
           <p className="texto-suave">{f.resumen}</p>
         </div>
-        <ul className="flota-items">
-          {f.items.map(([icono, texto]) => (
-            <li key={texto}>
-              <Icono tipo={icono} />
-              <span>{texto}</span>
-            </li>
-          ))}
-        </ul>
+        {f.items.length > 0 ? (
+          <ul className="flota-items">
+            {f.items.map(([icono, texto]) => (
+              <li key={texto}>
+                <Icono tipo={icono} />
+                <span>{texto}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="texto-suave">Las prestaciones de este servicio están pendientes de validación.</p>
+        )}
       </div>
       {f.notas.map((n) => (
         <p className="texto-suave" key={n}>
