@@ -1,0 +1,25 @@
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: 'Noto Sans', 'Segoe UI', Arial, Helvetica, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  color: #ececf0;
+  background: #0f0f12;
+  color-scheme: dark;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

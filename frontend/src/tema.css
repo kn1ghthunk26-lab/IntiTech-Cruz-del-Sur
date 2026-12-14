@@ -1,0 +1,135 @@
+/* Tema oscuro inspirado en la flota. Se carga después de App.css. */
+:root {
+  --fondo: #0f0f12;
+  --superficie: #1a1a1f;
+  --superficie-2: #23232a;
+  --borde: #34343d;
+  --texto: #ececf0;
+  --suave: #a9a9b3;
+  --rojo: #c2213b;
+  --rojo-hover: #a11a31;
+  --verde: #6fcf97;
+  --franja: linear-gradient(90deg, #b3122e, #e0601c 55%, #f0b429);
+}
+
+body { background: var(--fondo); color: var(--texto); }
+h1, h2, h3 { color: #fff; }
+.texto-suave, caption { color: var(--suave); }
+
+.franja { height: 5px; background: var(--franja); }
+.cabecera { background: #0a0a0c; }
+.barra-sup {
+  max-width: var(--ancho); margin: 0 auto; padding: 6px 20px;
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px;
+  font-size: 14px; color: var(--suave);
+}
+.barra-enlaces { display: flex; gap: 16px; flex-wrap: wrap; }
+.barra-enlaces button { background: none; border: none; color: var(--texto); font-size: 14px; cursor: pointer; }
+.barra-enlaces button:hover { color: #f0b429; }
+.menu-enlace:hover, .menu-enlace.activo { border-bottom-color: #e0601c; }
+.marca { border-left-color: #e0601c; }
+
+.hero {
+  background: radial-gradient(900px 300px at 80% 0, #e0601c33, transparent),
+    radial-gradient(700px 300px at 0 100%, #b3122e55, transparent), #131316;
+}
+.buscador, .tarjeta, .panel, table, .faq, .estadistica { background: var(--superficie); color: var(--texto); }
+.buscador { box-shadow: 0 8px 24px #0009; border: 1px solid var(--borde); }
+.tarjeta, .panel, .faq { border-color: var(--borde); }
+.tarjeta .imagen, .imagen { background: linear-gradient(145deg, #2c2c34, #15151a); }
+
+input, select, textarea, input:not([type]), input[type='text'], input[type='date'], input[type='password'] {
+  background: #111115; color: var(--texto); border-color: #4a4a55; color-scheme: dark;
+}
+input::placeholder, textarea::placeholder { color: #70707a; }
+input:disabled, textarea:disabled { opacity: 0.7; cursor: not-allowed; }
+.sin-borde { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 20px; }
+
+.btn-primario { background: linear-gradient(90deg, #b3122e, #cc3a1c); border-color: #b3122e; }
+.btn-primario:hover:not(:disabled) { background: linear-gradient(90deg, #96102a, #b13218); border-color: #96102a; }
+.btn-borde { background: transparent; color: #ff8a5c; border-color: #ff8a5c; }
+.btn-borde:hover { background: #ff8a5c22; }
+.btn:disabled { background: #3a3a42; border-color: #3a3a42; color: #8c8c96; }
+
+.aviso { background: #f0b4291f; color: var(--texto); }
+.aviso-rojo { background: #c2213b26; }
+.chip { background: transparent; border-color: #55555f; color: var(--texto); }
+.chip-verde { border-color: var(--verde); color: var(--verde); }
+.paso { background: var(--superficie); border-color: var(--borde); color: var(--texto); }
+.paso.activo { background: var(--franja); border-color: transparent; color: #fff; }
+
+th, td { border-bottom-color: var(--borde); }
+thead th, tbody th { background: var(--superficie-2); }
+.fila-elegida td, .fila-elegida th { background: #e0601c33; }
+
+.asiento { background: #15151a; color: var(--texto); border-color: #5bbf86; }
+.asiento:hover:not(:disabled) { background: #1f3a2b; }
+.asiento.elegido, .asiento.elegido:hover { background: #f0b429; border-color: #f0b429; color: #111; }
+.asiento.ocupado { border-color: #3a3a42; color: #777; background: repeating-linear-gradient(135deg, #2a2a31 0 4px, #1d1d22 4px 8px); }
+
+.pie { background: #0a0a0c; }
+.pie-botones button { border-color: #8c8c96; }
+
+/* Secciones nuevas */
+.bus { width: 100%; height: auto; display: block; }
+.estadistica { border: 1px solid var(--borde); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; border-top: 4px solid #e0601c; }
+.estadistica strong { font-size: 28px; color: #f0b429; line-height: 1.2; }
+.estadistica span { color: var(--suave); }
+.faq { border: 1px solid var(--borde); border-radius: 10px; padding: 0 16px; margin-bottom: 10px; }
+.faq summary { cursor: pointer; font-weight: 700; padding: 14px 0; }
+.faq p { margin: 0 0 14px; color: var(--suave); }
+
+@media (max-width: 700px) {
+  .barra-sup { font-size: 13px; }
+}
+
+/* Imágenes de ciudades */
+.ciudad-img { width: 100%; height: 150px; object-fit: cover; border-radius: 8px; display: block; background: #15151a; }
+.tarjeta .ciudad-img + h3, .tarjeta > div + h3 { margin-top: 14px; }
+
+/* ---------- Carrusel de inicio ---------- */
+.carrusel { position: relative; overflow: hidden; border-radius: 14px; margin: 0 0 20px; border: 1px solid var(--borde); background: #000; }
+.carrusel-pista { display: flex; transition: transform 0.5s ease; }
+.carrusel-slide { flex: 0 0 100%; min-width: 0; }
+.carrusel-slide img { display: block; width: 100%; height: auto; }
+.carrusel-flecha {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border-radius: 50%; border: 2px solid #ffffff99;
+  background: #000000a0; color: #fff; font-size: 28px; line-height: 1; cursor: pointer;
+}
+.carrusel-flecha:hover { background: #e0601c; border-color: #e0601c; }
+.carrusel-flecha.izq { left: 10px; }
+.carrusel-flecha.der { right: 10px; }
+.carrusel-puntos { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 8px; }
+.punto { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid #fff; background: #00000080; cursor: pointer; }
+.punto.activo { background: linear-gradient(90deg, #e0601c, #f0b429); border-color: #f0b429; }
+
+/* ---------- Fotos de buses y flota ---------- */
+.bus-foto { border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; }
+.bus-foto.oscuro { background: #111114; }
+.bus-foto.claro { background: #f1f1f3; }
+.bus-foto img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.pestanas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pestana { background: transparent; color: var(--texto); border: 1px solid #55555f; border-radius: 999px; padding: 6px 16px; font-size: 16px; cursor: pointer; }
+.pestana:hover { border-color: #f0b429; }
+.pestana.activa { background: var(--franja); border-color: transparent; color: #fff; font-weight: 700; }
+
+.flota-detalle { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.flota-foto h3 { margin-top: 12px; }
+.flota-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 18px 12px; }
+.flota-items li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.icono-flota { width: 64px; height: 64px; }
+.icono-fondo { fill: #0b1f4d; stroke: #f0b429; stroke-width: 1; }
+.icono-trazo { fill: none; stroke: #f0d33a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 800px) {
+  .flota-detalle { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .carrusel-slide img { min-height: 110px; object-fit: cover; }
+  .carrusel-flecha { width: 36px; height: 36px; font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carrusel-pista { transition: none; }
+}
