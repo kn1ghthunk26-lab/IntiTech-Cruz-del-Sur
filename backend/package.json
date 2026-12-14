@@ -1,0 +1,17 @@
+{
+  "name": "cruz-del-sur-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API de la maqueta academica Cruz del Sur (Node.js + Express + PostgreSQL)",
+  "scripts": {
+    "dev": "node --env-file=.env --watch src/server.js",
+    "start": "node --env-file=.env src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "pg": "^8.23.1"
+  }
+}
