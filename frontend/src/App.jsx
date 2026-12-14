@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import './App.css'
 import './tema.css'
 import './responsive.css'
 import { Extras, Contacto, Pago } from './Extras'
 import { CiudadImg } from './Ciudades'
 import { Carrusel } from './Carrusel'
-import { BusImg, FlotaDetalle, resumenDe } from './Flota'
+import { BusImg, FlotaDetalle } from './Flota'
+import { resumenDe } from './flota.utils'
 import { useCiudades, buscarViajes, obtenerAsientos, reservarAsientos, hoyLocal, horaDe, fechaDe } from './api'
 import {
   SERVICIOS,
