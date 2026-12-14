@@ -5,7 +5,7 @@ import { Extras, Contacto, Pago } from './Extras'
 import { CiudadImg } from './Ciudades'
 import { Carrusel } from './Carrusel'
 import { BusImg, FlotaDetalle, resumenDe } from './Flota'
-import { useCiudades, buscarViajes, obtenerAsientos, hoyLocal, fechaEn, horaDe, fechaDe } from './api'
+import { useCiudades, buscarViajes, obtenerAsientos, crearReserva, hoyLocal, fechaEn, horaDe, fechaDe } from './api'
 import {
   SERVICIOS,
   SERVICIOS_INICIO,
@@ -973,7 +973,7 @@ function DetalleServicio({ servicio, hayRuta, volver, irAsientos, elegirRuta }) 
   )
 }
 
-function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId }) {
+function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId, mensaje }) {
   // Con un viaje de la base de datos se leen los asientos reales; sin él, los de demostración.
   const [mapa, setMapa] = useState({
     cargando: Boolean(viajeId),
@@ -1037,6 +1037,7 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId 
     <section className="pagina">
       <Pasos actual={4} />
       <h1>Elige tus asientos</h1>
+      {mensaje && <Aviso>{mensaje}</Aviso>}
       <Aviso>
         {mapa.cargando
           ? 'Cargando asientos…'
@@ -1079,14 +1080,14 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId 
   )
 }
 
-function DatosPasajero({ datos, setDatos, volver, continuar }) {
+function DatosPasajero({ datos, setDatos, volver, continuar, guardando, errorServidor }) {
   const [errores, setErrores] = useState({})
 
   function enviar(event) {
     event.preventDefault()
     const e = {}
     if (!datos.nombre.trim()) e.nombre = 'Escribe un nombre (puede ser ficticio).'
-    if (!datos.documento.trim()) e.documento = 'Escribe un número de documento ficticio.'
+    if (!/^\d{8}$/.test(datos.documento.trim())) e.documento = 'Escribe un documento ficticio de 8 dígitos.'
     setErrores(e)
     if (Object.keys(e).length === 0) continuar()
   }
@@ -1107,21 +1108,24 @@ function DatosPasajero({ datos, setDatos, volver, continuar }) {
           <ErrorCampo texto={errores.nombre} />
         </label>
         <label className="campo">
-          N.º de documento ficticio
+          N.º de documento ficticio (8 dígitos)
           <input
             className={errores.documento ? 'invalido' : ''}
             value={datos.documento}
-            onChange={(e) => setDatos({ ...datos, documento: e.target.value })}
+            inputMode="numeric"
+            maxLength={8}
+            onChange={(e) => setDatos({ ...datos, documento: e.target.value.replace(/\D/g, '') })}
           />
           <ErrorCampo texto={errores.documento} />
         </label>
         <p className="texto-suave">No escribas datos personales reales.</p>
+        <ErrorCampo texto={errorServidor} />
         <div className="botones-fila">
           <button type="button" className="btn btn-borde" onClick={volver}>
             ← Volver
           </button>
-          <button type="submit" className="btn btn-primario">
-            Ver resumen de simulación
+          <button type="submit" className="btn btn-primario" disabled={guardando}>
+            {guardando ? 'Guardando reserva…' : 'Ver resumen de simulación'}
           </button>
         </div>
       </form>
@@ -1129,7 +1133,7 @@ function DatosPasajero({ datos, setDatos, volver, continuar }) {
   )
 }
 
-function Resumen({ busqueda, servicio, viaje, asientos, volver, nueva, irPago }) {
+function Resumen({ busqueda, servicio, viaje, asientos, guardada, volver, nueva, irPago }) {
   const s = SERVICIOS.find((x) => x.nombre === servicio)
   const tarifa = viaje ? viaje.precio : s.tarifa
   const lista = [...asientos].sort((a, b) => a - b).join(', ')
@@ -1138,6 +1142,15 @@ function Resumen({ busqueda, servicio, viaje, asientos, volver, nueva, irPago })
       <Pasos actual={5} />
       <h1>Resumen de simulación</h1>
       <AvisoSimulacion />
+      {guardada && (
+        <Aviso>
+          Reserva simulada <strong>{guardada.codigo}</strong> guardada en la base de datos de demostración:
+          estos asientos aparecerán ocupados en nuevas búsquedas de este viaje. No se genera boleto ni pago.
+        </Aviso>
+      )}
+      {viaje && !guardada && (
+        <Aviso>No se pudo guardar en la base de datos (sin conexión): la simulación solo existe en pantalla.</Aviso>
+      )}
       <div className="panel">
         <dl className="resumen">
           <dt>Ruta</dt>
@@ -1311,6 +1324,10 @@ function App() {
   const [busqueda, setBusqueda] = useState(BUSQUEDA_INICIAL)
   const [servicio, setServicio] = useState(null)
   const [viaje, setViaje] = useState(null) // viaje elegido de la base de datos (si existe)
+  const [reserva, setReserva] = useState(null) // reserva simulada guardada: { viajeId, ids, codigo }
+  const [guardando, setGuardando] = useState(false)
+  const [errorReserva, setErrorReserva] = useState('')
+  const [mensajeAsientos, setMensajeAsientos] = useState('')
   const [asientos, setAsientos] = useState([])
   const [pasajeroSim, setPasajeroSim] = useState({ nombre: '', documento: '' })
   const [sesion, setSesion] = useState(null)
@@ -1326,6 +1343,9 @@ function App() {
   function reiniciarFlujo() {
     setServicio(null)
     setViaje(null)
+    setReserva(null)
+    setErrorReserva('')
+    setMensajeAsientos('')
     setAsientos([])
     setPasajeroSim({ nombre: '', documento: '' })
   }
@@ -1346,24 +1366,59 @@ function App() {
   }
 
   function verServicio(nombre, origenPestana, viajeElegido = null) {
-    if (servicio !== nombre || viaje?.id !== viajeElegido?.id) setAsientos([])
+    if (servicio !== nombre || viaje?.id !== viajeElegido?.id) {
+      setAsientos([])
+      setReserva(null)
+    }
     setServicio(nombre)
     setViaje(viajeElegido)
     if (origenPestana) setDesde(origenPestana)
     irA('servicio')
   }
 
-  function confirmarResumen() {
+  async function confirmarResumen() {
     const s = SERVICIOS.find((x) => x.nombre === servicio)
     const tarifa = viaje ? viaje.precio : s.tarifa
-    const codigo = 'SIM-' + String(simulaciones.length + 1).padStart(3, '0')
+    const lista = [...asientos].sort((x, y) => x - y)
+    let codigo = 'SIM-' + String(simulaciones.length + 1).padStart(3, '0')
+    setErrorReserva('')
+
+    // Con un viaje de la base de datos, la reserva simulada se guarda para ocupar los asientos.
+    if (viaje) {
+      setGuardando(true)
+      try {
+        const r = await crearReserva({
+          viajeId: viaje.id,
+          asientos: lista,
+          pasajero: pasajeroSim,
+          reemplazar: reserva && reserva.viajeId === viaje.id ? reserva.ids : [],
+        })
+        codigo = r.codigo
+        setReserva({ viajeId: viaje.id, ids: r.reservas, codigo: r.codigo })
+      } catch (e) {
+        setGuardando(false)
+        if (e.status === 409) {
+          setMensajeAsientos(`${e.message} Elige otros asientos.`)
+          setAsientos([])
+          irA('asientos')
+          return
+        }
+        if (e.status && e.status < 500) {
+          setErrorReserva(e.message)
+          return
+        }
+        setReserva(null) // sin conexión: se continúa solo en pantalla
+      }
+      setGuardando(false)
+    }
+
     setSimulaciones([
       {
         codigo,
         ruta: `${busqueda.origen} → ${busqueda.destino}`,
         fecha: busqueda.fecha || 'Sin elegir',
         servicio,
-        asientos: [...asientos].sort((a, b) => a - b).join(', '),
+        asientos: lista.join(', '),
         precio: tarifa * busqueda.pasajeros,
       },
       ...simulaciones,
@@ -1421,10 +1476,14 @@ function App() {
           <Asientos
             cantidad={busqueda.pasajeros}
             viajeId={viaje?.id}
+            mensaje={mensajeAsientos}
             elegidos={asientos}
             setElegidos={setAsientos}
             volver={() => irA('servicio')}
-            continuar={() => irA('datos')}
+            continuar={() => {
+              setMensajeAsientos('')
+              irA('datos')
+            }}
           />
         )}
         {vista === 'datos' && (
@@ -1433,6 +1492,8 @@ function App() {
             setDatos={setPasajeroSim}
             volver={() => irA('asientos')}
             continuar={confirmarResumen}
+            guardando={guardando}
+            errorServidor={errorReserva}
           />
         )}
         {vista === 'resumen' && (
@@ -1441,6 +1502,7 @@ function App() {
             servicio={servicio}
             viaje={viaje}
             asientos={asientos}
+            guardada={reserva}
             volver={() => irA('datos')}
             irPago={() => irA('pago')}
             nueva={() => {

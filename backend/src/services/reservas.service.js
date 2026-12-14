@@ -1,75 +1,100 @@
 import { pool } from '../config/db.js'
 
-const MINUTOS = 30 // las simulaciones vencen y liberan el asiento solas
-const fallo = (status, mensaje) => Object.assign(new Error(mensaje), { status })
+function http(status, mensaje, detalle) {
+  const e = new Error(mensaje)
+  e.status = status
+  e.detalle = detalle
+  return e
+}
 
-export async function reservarAsientos(idViaje, { asientos, pasajero }) {
-  const cx = await pool.connect()
+// Guarda una RESERVA SIMULADA (estado ACTIVA) para que el asiento aparezca ocupado en el mapa.
+// No crea boletos ni pagos. La reserva vale hasta la hora de salida del viaje.
+export async function crearReservaSimulada({ viajeId, asientos, pasajero, reemplazar }) {
+  const cliente = await pool.connect()
   try {
-    await cx.query('BEGIN')
+    await cliente.query('BEGIN')
 
-    // FOR UPDATE: una sola reserva a la vez por viaje
-    const v = await cx.query(
-      `SELECT id_bus, estado, fecha_salida > now() AS vigente
-         FROM transporte.viaje WHERE id_viaje = $1 FOR UPDATE`,
-      [idViaje]
+    const viaje = await cliente.query(
+      `SELECT v.id_bus, v.fecha_salida
+         FROM transporte.viaje v
+        WHERE v.id_viaje = $1 AND v.estado = 'PROGRAMADO'
+          FOR SHARE`,
+      [viajeId]
     )
-    if (v.rowCount === 0) throw fallo(404, 'Viaje no encontrado')
-    if (v.rows[0].estado !== 'PROGRAMADO' || !v.rows[0].vigente)
-      throw fallo(409, 'Ese viaje ya no admite reservas.')
+    if (viaje.rowCount === 0) throw http(404, 'Viaje no encontrado')
+    const { id_bus: idBus, fecha_salida: salida } = viaje.rows[0]
 
-    const a = await cx.query(
-      `SELECT id_asiento, numero FROM transporte.asiento
-        WHERE id_bus = $1 AND numero = ANY($2::int[])`,
-      [v.rows[0].id_bus, asientos]
+    const lista = await cliente.query(
+      'SELECT id_asiento, numero FROM transporte.asiento WHERE id_bus = $1 AND numero = ANY($2::int[])',
+      [idBus, asientos]
     )
-    if (a.rowCount !== asientos.length) throw fallo(400, 'Alg\u00fan asiento no existe en este bus.')
-    const ids = a.rows.map((r) => r.id_asiento)
+    if (lista.rowCount !== asientos.length) throw http(400, 'Alguno de los asientos no existe en este bus.')
+    const idDe = new Map(lista.rows.map((a) => [a.numero, a.id_asiento]))
 
-    const vendidos = await cx.query(
-      `SELECT 1 FROM transporte.boleto
-        WHERE id_viaje = $1 AND id_asiento = ANY($2::bigint[]) AND estado IN ('PAGADO','USADO')`,
-      [idViaje, ids]
-    )
-    if (vendidos.rowCount > 0) throw fallo(409, 'Uno de los asientos ya fue tomado. Elige otro.')
-
-    // Se limpian reservas vencidas de esos asientos para que no bloqueen
-    await cx.query(
-      `DELETE FROM transporte.reserva
-        WHERE id_viaje = $1 AND id_asiento = ANY($2::bigint[])
-          AND (estado IN ('EXPIRADA','CANCELADA') OR (estado = 'ACTIVA' AND fecha_expiracion <= now()))`,
-      [idViaje, ids]
-    )
-
-    // Si el DNI ya existe se reutiliza esa fila sin modificarla
-    const p = await cx.query(
-      `INSERT INTO transporte.pasajero (nombres, apellidos, dni, correo)
-       VALUES ($1, $2, $3, 'simulacion@demo.invalid')
+    const p = await cliente.query(
+      `INSERT INTO transporte.pasajero (nombres, apellidos, dni)
+       VALUES ($1, $2, $3)
        ON CONFLICT (dni) DO UPDATE SET dni = EXCLUDED.dni
        RETURNING id_pasajero`,
-      [pasajero.nombres, pasajero.apellidos, pasajero.dni]
+      [pasajero.nombres, pasajero.apellidos, pasajero.documento]
     )
+    const idPasajero = p.rows[0].id_pasajero
 
-    const r = await cx.query(
-      `INSERT INTO transporte.reserva (id_viaje, id_pasajero, id_asiento, fecha_expiracion)
-       SELECT $1::bigint, $2::bigint, x, now() + make_interval(mins => $4::int)
-         FROM unnest($3::bigint[]) AS x
-       RETURNING id_reserva, fecha_expiracion`,
-      [idViaje, p.rows[0].id_pasajero, ids, MINUTOS]
-    )
-    await cx.query('COMMIT')
-
-    return {
-      codigo: 'SIM-' + String(r.rows[0].id_reserva).padStart(6, '0'),
-      asientos: [...asientos].sort((x, y) => x - y),
-      expira: r.rows[0].fecha_expiracion,
-      minutos: MINUTOS,
+    // Reservas anteriores de esta misma simulación (el usuario cambió de asientos)
+    if (reemplazar.length) {
+      await cliente.query(
+        `DELETE FROM transporte.reserva
+          WHERE id_reserva = ANY($1::bigint[]) AND id_viaje = $2
+            AND id_pasajero = $3 AND estado = 'ACTIVA'`,
+        [reemplazar, viajeId, idPasajero]
+      )
     }
-  } catch (e) {
-    await cx.query('ROLLBACK').catch(() => {})
-    if (e.code === '23505') throw fallo(409, 'Uno de los asientos ya fue tomado. Elige otro.')
-    throw e
+
+    // Asientos ya vendidos (boletos de la base de demostración)
+    const vendidos = await cliente.query(
+      `SELECT a.numero
+         FROM transporte.boleto bo
+         JOIN transporte.asiento a ON a.id_asiento = bo.id_asiento
+        WHERE bo.id_viaje = $1 AND bo.estado IN ('PAGADO', 'USADO') AND a.numero = ANY($2::int[])
+        ORDER BY a.numero`,
+      [viajeId, asientos]
+    )
+    if (vendidos.rowCount) {
+      throw http(409, `Los asientos ${vendidos.rows.map((r) => r.numero).join(', ')} ya están ocupados.`, vendidos.rows.map((r) => r.numero))
+    }
+
+    const ids = []
+    const ocupados = []
+    for (const numero of asientos) {
+      const ins = await cliente.query(
+        `INSERT INTO transporte.reserva (id_viaje, id_pasajero, id_asiento, fecha_expiracion, estado)
+         VALUES ($1, $2, $3, $4, 'ACTIVA')
+         ON CONFLICT (id_viaje, id_asiento) DO NOTHING
+         RETURNING id_reserva`,
+        [viajeId, idPasajero, idDe.get(numero), salida]
+      )
+      if (ins.rowCount) {
+        ids.push(ins.rows[0].id_reserva)
+        continue
+      }
+      // Ya existía: si es del mismo pasajero se acepta (reenvío), si no, está ocupado.
+      const previa = await cliente.query(
+        'SELECT id_reserva, id_pasajero FROM transporte.reserva WHERE id_viaje = $1 AND id_asiento = $2',
+        [viajeId, idDe.get(numero)]
+      )
+      if (previa.rows[0].id_pasajero === idPasajero) ids.push(previa.rows[0].id_reserva)
+      else ocupados.push(numero)
+    }
+    if (ocupados.length) {
+      throw http(409, `Los asientos ${ocupados.join(', ')} ya están ocupados.`, ocupados)
+    }
+
+    await cliente.query('COMMIT')
+    return { codigo: `RES-${ids[0]}`, reservas: ids, asientos, viaje: viajeId, vigenteHasta: salida }
+  } catch (err) {
+    await cliente.query('ROLLBACK').catch(() => {})
+    throw err
   } finally {
-    cx.release()
+    cliente.release()
   }
 }

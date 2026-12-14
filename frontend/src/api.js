@@ -23,6 +23,29 @@ async function pedir(ruta, parametros = {}, ms = 6000) {
   }
 }
 
+// Guarda una reserva simulada (no hay boletos ni pagos). Lanza un error con .status si falla.
+export async function crearReserva(cuerpo) {
+  const control = new AbortController()
+  const temporizador = setTimeout(() => control.abort(), 8000)
+  try {
+    const respuesta = await fetch(`${API_URL}/reservas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+      signal: control.signal,
+    })
+    const json = await respuesta.json().catch(() => ({}))
+    if (!respuesta.ok || !json.ok) {
+      const error = new Error(json.error || 'Error del servidor')
+      error.status = respuesta.status
+      throw error
+    }
+    return json.datos
+  } finally {
+    clearTimeout(temporizador)
+  }
+}
+
 export const buscarViajes = (origen, destino, fecha) => pedir('/viajes', { origen, destino, fecha })
 export const obtenerAsientos = (idViaje) => pedir(`/viajes/${encodeURIComponent(idViaje)}/asientos`)
 

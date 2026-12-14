@@ -1,25 +1,36 @@
-function error400(m) {
-  const e = new Error(m)
+function error400(mensaje) {
+  const e = new Error(mensaje)
   e.status = 400
   return e
 }
 
-const DNI = /^\d{8}$/
-const NOMBRE = /^[\p{L}][\p{L} .'-]{0,99}$/u
+// Valida el cuerpo de POST /api/reservas. Devuelve datos limpios o lanza un error 400.
+export function validarReserva(cuerpo) {
+  const c = cuerpo ?? {}
 
-// Valida { asientos: [n, ...], pasajero: { nombres, apellidos, dni } }
-export function validarReserva(body) {
-  const b = body ?? {}
-  const asientos = Array.isArray(b.asientos) ? b.asientos.map(Number) : []
-  if (asientos.length < 1 || asientos.length > 10) throw error400('Elige entre 1 y 10 asientos.')
-  if (asientos.some((n) => !Number.isInteger(n) || n < 1 || n > 200) || new Set(asientos).size !== asientos.length)
-    throw error400('Asientos no v\u00e1lidos.')
+  const viajeId = String(c.viajeId ?? '')
+  if (!/^\d{1,18}$/.test(viajeId)) throw error400('Viaje no válido.')
 
-  const p = b.pasajero ?? {}
-  const nombres = String(p.nombres ?? '').trim()
-  const apellidos = String(p.apellidos ?? '').trim()
-  const dni = String(p.dni ?? '').trim()
-  if (!NOMBRE.test(nombres) || !NOMBRE.test(apellidos)) throw error400('Escribe nombres y apellidos (solo letras).')
-  if (!DNI.test(dni)) throw error400('El documento debe tener 8 d\u00edgitos.')
-  return { asientos, pasajero: { nombres, apellidos, dni } }
+  const asientos = c.asientos
+  if (!Array.isArray(asientos) || asientos.length < 1 || asientos.length > 4)
+    throw error400('Elige entre 1 y 4 asientos.')
+  if (!asientos.every((n) => Number.isInteger(n) && n >= 1 && n <= 99))
+    throw error400('Número de asiento no válido.')
+  if (new Set(asientos).size !== asientos.length) throw error400('Hay asientos repetidos.')
+
+  const nombre = String(c.pasajero?.nombre ?? '').trim().replace(/\s+/g, ' ')
+  const documento = String(c.pasajero?.documento ?? '').trim()
+  if (!nombre || nombre.length > 100) throw error400('Escribe un nombre (máximo 100 caracteres).')
+  if (!/^\d{8}$/.test(documento)) throw error400('El documento ficticio debe tener 8 dígitos.')
+
+  // "Juan Carlos Perez" -> nombres "Juan Carlos", apellidos "Perez"
+  const partes = nombre.split(' ')
+  const apellidos = partes.length > 1 ? partes.pop() : '(sin dato)'
+  const nombres = partes.join(' ')
+
+  const reemplazar = Array.isArray(c.reemplazar) ? c.reemplazar.map(String) : []
+  if (reemplazar.length > 4 || !reemplazar.every((id) => /^\d{1,18}$/.test(id)))
+    throw error400('Reservas a reemplazar no válidas.')
+
+  return { viajeId, asientos: [...asientos].sort((a, b) => a - b), pasajero: { nombres, apellidos, documento }, reemplazar }
 }
