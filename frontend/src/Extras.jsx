@@ -105,8 +105,9 @@ export function Contacto() {
   )
 }
 
-export function Pago({ busqueda, servicio, asientos, volver }) {
+export function Pago({ busqueda, servicio, tarifa, asientos, volver }) {
   const s = SERVICIOS.find((x) => x.nombre === servicio)
+  const precio = tarifa ?? (s ? s.tarifa : null)
   return (
     <section className="pagina">
       <ol className="pasos" aria-label="Pasos de la simulación">
@@ -125,7 +126,7 @@ export function Pago({ busqueda, servicio, asientos, volver }) {
           </p>
           <p>Asientos: {[...asientos].sort((a, b) => a - b).join(', ')}</p>
           <p>
-            <strong>Total referencial: S/ {s ? s.tarifa * busqueda.pasajeros : '—'}</strong>
+            <strong>Total referencial: S/ {precio !== null ? precio * busqueda.pasajeros : '—'}</strong>
           </p>
         </div>
         <form className="panel formulario" onSubmit={(e) => e.preventDefault()}>

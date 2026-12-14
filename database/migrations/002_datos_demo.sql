@@ -55,7 +55,7 @@ JOIN terminal to_ ON to_.id_ciudad = o.id_ciudad
 JOIN terminal td_ ON td_.id_ciudad = d.id_ciudad
 WHERE o.nombre = 'Lima';
 
--- Viajes: 14 días, una salida diaria por ruta. El servicio rota entre los 6 buses.
+-- Viajes: 14 días, tres salidas diarias por ruta (servicios distintos, rotando entre los 6 buses).
 -- Hora de salida y tarifa según el servicio (tarifas de demostración).
 INSERT INTO viaje (id_ruta, id_bus, fecha_salida, fecha_llegada, estado, precio_base, id_terminal_salida, id_terminal_llegada)
 SELECT r.id_ruta, b.id_bus,
@@ -64,9 +64,10 @@ SELECT r.id_ruta, b.id_bus,
        'PROGRAMADO', h.tarifa, r.id_terminal_origen, r.id_terminal_destino
 FROM ruta r
 CROSS JOIN generate_series(0, 13) AS d(n)
+CROSS JOIN generate_series(0, 2) AS k(n)
 JOIN LATERAL (
   SELECT b2.* FROM bus b2 ORDER BY b2.id_bus
-  OFFSET ((r.id_ruta + d.n) % (SELECT COUNT(*) FROM bus)) LIMIT 1
+  OFFSET ((r.id_ruta + d.n + k.n * 2) % (SELECT COUNT(*) FROM bus)) LIMIT 1
 ) b ON TRUE
 JOIN (VALUES
   ('Cruzero Suite', TIME '20:00', 180), ('Cruzero Evolution', TIME '21:00', 140),

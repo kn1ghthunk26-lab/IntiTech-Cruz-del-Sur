@@ -1,16 +1,17 @@
-import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import './App.css'
 import './tema.css'
+import './responsive.css'
 import { Extras, Contacto, Pago } from './Extras'
 import { CiudadImg } from './Ciudades'
 import { Carrusel } from './Carrusel'
 import { BusImg, FlotaDetalle, resumenDe } from './Flota'
+import { useCiudades, buscarViajes, obtenerAsientos, hoyLocal, horaDe, fechaDe } from './api'
 import {
   SERVICIOS,
   SERVICIOS_INICIO,
   REGIONES,
   DESTINOS,
-  CIUDADES,
   DESTACADOS,
   TOTAL_ASIENTOS,
   OCUPADOS,
@@ -153,6 +154,7 @@ function Pie({ irA }) {
    ===================================================== */
 function Buscador({ busqueda, setBusqueda, onBuscar }) {
   const [error, setError] = useState('')
+  const { ciudades } = useCiudades()
 
   function cambiar(campo, valor) {
     setBusqueda({ ...busqueda, [campo]: valor })
@@ -173,7 +175,7 @@ function Buscador({ busqueda, setBusqueda, onBuscar }) {
         <label>
           Origen
           <select value={busqueda.origen} onChange={(e) => cambiar('origen', e.target.value)}>
-            {CIUDADES.map((c) => (
+            {ciudades.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -182,7 +184,7 @@ function Buscador({ busqueda, setBusqueda, onBuscar }) {
           Destino
           <select value={busqueda.destino} onChange={(e) => cambiar('destino', e.target.value)}>
             <option value="">Elige destino</option>
-            {CIUDADES.map((c) => (
+            {ciudades.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -813,33 +815,104 @@ function Atencion({ registrarConsulta }) {
    Flujo de simulación (pasos 2 a 5)
    ===================================================== */
 function Resultados({ busqueda, verServicio }) {
+  const fecha = busqueda.fecha || hoyLocal()
+  const [estado, setEstado] = useState({ cargando: true, viajes: [], fallo: null })
+
+  useEffect(() => {
+    let activo = true
+    buscarViajes(busqueda.origen, busqueda.destino, fecha)
+      .then((viajes) => activo && setEstado({ cargando: false, viajes, fallo: null }))
+      .catch((e) =>
+        activo &&
+        setEstado({ cargando: false, viajes: [], fallo: e.status === 400 ? e.message : 'conexion' })
+      )
+    return () => {
+      activo = false
+    }
+  }, [busqueda.origen, busqueda.destino, fecha])
+
+  const { cargando, viajes, fallo } = estado
+
   return (
     <section className="pagina">
       <Pasos actual={2} />
       <h1>
-        {busqueda.origen} → {busqueda.destino} · {busqueda.fecha || 'fecha sin elegir'} ·{' '}
-        {busqueda.pasajeros} pasajero(s)
+        {busqueda.origen} → {busqueda.destino} · {fecha} · {busqueda.pasajeros} pasajero(s)
       </h1>
-      <AvisoDatos />
-      <div className="grid grid-4">
-        {SERVICIOS.map((s) => (
-          <article className="tarjeta" key={s.nombre}>
-            <h3>{s.nombre}</h3>
-            <p>Salida: {s.salida}</p>
-            <p>
-              <Chip>Dato de demostración</Chip>
-            </p>
-            <p>Llegada y duración: consultar disponibilidad actual</p>
-            <p>Tarifa referencial: S/ {s.tarifa}</p>
-            <p>
-              <Chip>Dato de demostración</Chip>
-            </p>
-            <button className="btn btn-primario btn-chico" onClick={() => verServicio(s.nombre, null)}>
-              Ver detalle
-            </button>
-          </article>
-        ))}
-      </div>
+      {!busqueda.fecha && <Aviso>No elegiste fecha: se muestran los viajes de hoy.</Aviso>}
+
+      {cargando && <p>Buscando viajes…</p>}
+
+      {!cargando && fallo === 'conexion' && (
+        <>
+          <Aviso>
+            No se pudo conectar con el servidor. Se muestran datos de demostración del sitio, sin
+            salidas reales de la base de datos.
+          </Aviso>
+          <div className="grid grid-4">
+            {SERVICIOS.map((s) => (
+              <article className="tarjeta" key={s.nombre}>
+                <BusImg nombre={s.nombre} />
+                <h3>{s.nombre}</h3>
+                <p>Salida: {s.salida}</p>
+                <p>Tarifa referencial: S/ {s.tarifa}</p>
+                <p>
+                  <Chip>Dato de demostración</Chip>
+                </p>
+                <button className="btn btn-primario btn-chico" onClick={() => verServicio(s.nombre, null)}>
+                  Ver detalle
+                </button>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+
+      {!cargando && fallo && fallo !== 'conexion' && <Aviso>{fallo}</Aviso>}
+
+      {!cargando && !fallo && viajes.length === 0 && (
+        <Aviso>
+          No hay salidas programadas para esa fecha. La base de demostración solo tiene viajes
+          desde Lima, durante los próximos 14 días desde que se cargó. Prueba con otra fecha.
+        </Aviso>
+      )}
+
+      {!cargando && !fallo && viajes.length > 0 && (
+        <>
+          <AvisoDatos />
+          <div className="grid grid-4">
+            {viajes.map((v) => {
+              const sinCupo = v.asientos_libres < busqueda.pasajeros
+              const otroDia = fechaDe(v.llegada) !== fechaDe(v.salida)
+              return (
+                <article className="tarjeta" key={v.id}>
+                  <BusImg nombre={v.servicio} />
+                  <h3>{v.servicio}</h3>
+                  <p>Salida: {horaDe(v.salida)}</p>
+                  <p>
+                    Llegada: {horaDe(v.llegada)}
+                    {otroDia ? ' (día siguiente)' : ''}
+                  </p>
+                  <p>Tarifa: S/ {v.precio}</p>
+                  <p>
+                    Asientos libres: {v.asientos_libres} de {v.capacidad}
+                  </p>
+                  <p>
+                    <Chip verde>Base de demostración</Chip>
+                  </p>
+                  <button
+                    className="btn btn-primario btn-chico"
+                    disabled={sinCupo}
+                    onClick={() => verServicio(v.servicio, null, v)}
+                  >
+                    {sinCupo ? 'Sin asientos suficientes' : 'Ver detalle'}
+                  </button>
+                </article>
+              )
+            })}
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -898,9 +971,36 @@ function DetalleServicio({ servicio, hayRuta, volver, irAsientos, elegirRuta }) 
   )
 }
 
-function Asientos({ cantidad, elegidos, setElegidos, volver, continuar }) {
+function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId }) {
+  // Con un viaje de la base de datos se leen los asientos reales; sin él, los de demostración.
+  const [mapa, setMapa] = useState({
+    cargando: Boolean(viajeId),
+    ocupados: OCUPADOS,
+    total: TOTAL_ASIENTOS,
+    fuente: 'demo',
+  })
+
+  useEffect(() => {
+    if (!viajeId) return undefined
+    let activo = true
+    obtenerAsientos(viajeId)
+      .then((d) =>
+        activo &&
+        setMapa({
+          cargando: false,
+          ocupados: d.asientos.filter((x) => x.ocupado).map((x) => x.numero),
+          total: d.capacidad,
+          fuente: 'api',
+        })
+      )
+      .catch(() => activo && setMapa((m) => ({ ...m, cargando: false, fuente: 'demo' })))
+    return () => {
+      activo = false
+    }
+  }, [viajeId])
+
   function alternar(n) {
-    if (OCUPADOS.includes(n)) return
+    if (mapa.ocupados.includes(n)) return
     if (elegidos.includes(n)) return setElegidos(elegidos.filter((x) => x !== n))
     // Si ya se completó la cantidad, el asiento más antiguo se reemplaza
     const base = elegidos.length >= cantidad ? elegidos.slice(1) : elegidos
@@ -908,12 +1008,12 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar }) {
   }
 
   const filas = []
-  for (let n = 1; n <= TOTAL_ASIENTOS; n += 4) filas.push([n, n + 1, n + 2, n + 3])
+  for (let n = 1; n <= mapa.total; n += 4) filas.push([n, n + 1, n + 2, n + 3])
 
   const lista = [...elegidos].sort((a, b) => a - b)
 
   function boton(n) {
-    const ocupado = OCUPADOS.includes(n)
+    const ocupado = mapa.ocupados.includes(n)
     const elegido = elegidos.includes(n)
     const clase = ocupado ? 'asiento ocupado' : elegido ? 'asiento elegido' : 'asiento'
     return (
@@ -921,7 +1021,7 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar }) {
         key={n}
         type="button"
         className={clase}
-        disabled={ocupado}
+        disabled={ocupado || mapa.cargando}
         aria-pressed={elegido}
         aria-label={`Asiento ${n}${ocupado ? ', ocupado' : elegido ? ', seleccionado' : ''}`}
         onClick={() => alternar(n)}
@@ -936,7 +1036,12 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar }) {
       <Pasos actual={4} />
       <h1>Elige tus asientos</h1>
       <Aviso>
-        Disponibilidad <strong>simulada</strong>. Debes elegir {cantidad} asiento(s).
+        {mapa.cargando
+          ? 'Cargando asientos…'
+          : mapa.fuente === 'api'
+            ? 'Disponibilidad leída de la base de datos de demostración.'
+            : 'Disponibilidad simulada (sin conexión al servidor).'}{' '}
+        Debes elegir {cantidad} asiento(s).
       </Aviso>
 
       <div className="leyenda">
@@ -1022,8 +1127,9 @@ function DatosPasajero({ datos, setDatos, volver, continuar }) {
   )
 }
 
-function Resumen({ busqueda, servicio, asientos, volver, nueva, irPago }) {
+function Resumen({ busqueda, servicio, viaje, asientos, volver, nueva, irPago }) {
   const s = SERVICIOS.find((x) => x.nombre === servicio)
+  const tarifa = viaje ? viaje.precio : s.tarifa
   const lista = [...asientos].sort((a, b) => a - b).join(', ')
   return (
     <section className="pagina">
@@ -1038,14 +1144,22 @@ function Resumen({ busqueda, servicio, asientos, volver, nueva, irPago }) {
           </dd>
           <dt>Fecha</dt>
           <dd>{busqueda.fecha || 'Sin elegir'}</dd>
+          {viaje && (
+            <>
+              <dt>Salida</dt>
+              <dd>
+                {horaDe(viaje.salida)}
+              </dd>
+            </>
+          )}
           <dt>Servicio</dt>
           <dd>{servicio}</dd>
           <dt>Asientos (simulados)</dt>
           <dd>{lista}</dd>
           <dt>Precio referencial</dt>
           <dd>
-            S/ {s.tarifa * busqueda.pasajeros}
-            {busqueda.pasajeros > 1 ? ` (S/ ${s.tarifa} × ${busqueda.pasajeros})` : ''}{' '}
+            S/ {tarifa * busqueda.pasajeros}
+            {busqueda.pasajeros > 1 ? ` (S/ ${tarifa} × ${busqueda.pasajeros})` : ''}{' '}
             <Chip>Dato de demostración</Chip>
           </dd>
         </dl>
@@ -1194,6 +1308,7 @@ function App() {
   const [desde, setDesde] = useState('inicio') // pestaña de origen del flujo
   const [busqueda, setBusqueda] = useState(BUSQUEDA_INICIAL)
   const [servicio, setServicio] = useState(null)
+  const [viaje, setViaje] = useState(null) // viaje elegido de la base de datos (si existe)
   const [asientos, setAsientos] = useState([])
   const [pasajeroSim, setPasajeroSim] = useState({ nombre: '', documento: '' })
   const [sesion, setSesion] = useState(null)
@@ -1208,6 +1323,7 @@ function App() {
 
   function reiniciarFlujo() {
     setServicio(null)
+    setViaje(null)
     setAsientos([])
     setPasajeroSim({ nombre: '', documento: '' })
   }
@@ -1227,15 +1343,17 @@ function App() {
     irA('resultados')
   }
 
-  function verServicio(nombre, origenPestana) {
-    if (servicio !== nombre) setAsientos([])
+  function verServicio(nombre, origenPestana, viajeElegido = null) {
+    if (servicio !== nombre || viaje?.id !== viajeElegido?.id) setAsientos([])
     setServicio(nombre)
+    setViaje(viajeElegido)
     if (origenPestana) setDesde(origenPestana)
     irA('servicio')
   }
 
   function confirmarResumen() {
     const s = SERVICIOS.find((x) => x.nombre === servicio)
+    const tarifa = viaje ? viaje.precio : s.tarifa
     const codigo = 'SIM-' + String(simulaciones.length + 1).padStart(3, '0')
     setSimulaciones([
       {
@@ -1244,7 +1362,7 @@ function App() {
         fecha: busqueda.fecha || 'Sin elegir',
         servicio,
         asientos: [...asientos].sort((a, b) => a - b).join(', '),
-        precio: s.tarifa * busqueda.pasajeros,
+        precio: tarifa * busqueda.pasajeros,
       },
       ...simulaciones,
     ])
@@ -1300,6 +1418,7 @@ function App() {
         {vista === 'asientos' && (
           <Asientos
             cantidad={busqueda.pasajeros}
+            viajeId={viaje?.id}
             elegidos={asientos}
             setElegidos={setAsientos}
             volver={() => irA('servicio')}
@@ -1318,6 +1437,7 @@ function App() {
           <Resumen
             busqueda={busqueda}
             servicio={servicio}
+            viaje={viaje}
             asientos={asientos}
             volver={() => irA('datos')}
             irPago={() => irA('pago')}
@@ -1332,7 +1452,13 @@ function App() {
 
         {vista === 'contacto' && <Contacto />}
         {vista === 'pago' && (
-          <Pago busqueda={busqueda} servicio={servicio} asientos={asientos} volver={() => irA('resumen')} />
+          <Pago
+            busqueda={busqueda}
+            servicio={servicio}
+            tarifa={viaje?.precio}
+            asientos={asientos}
+            volver={() => irA('resumen')}
+          />
         )}
 
         {vista === 'admin' && (
@@ -1350,3 +1476,4 @@ function App() {
 }
 
 export default App
+
