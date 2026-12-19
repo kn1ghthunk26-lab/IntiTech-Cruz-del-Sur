@@ -1,3 +1,5 @@
+import { validarContacto, validarUsuario, validarClave } from './cuentas.validator.js'
+
 function error400(mensaje) {
   const e = new Error(mensaje)
   e.status = 400
@@ -32,5 +34,15 @@ export function validarReserva(cuerpo) {
   if (reemplazar.length > 4 || !reemplazar.every((id) => /^\d{1,18}$/.test(id)))
     throw error400('Reservas a reemplazar no válidas.')
 
-  return { viajeId, asientos: [...asientos].sort((a, b) => a - b), pasajero: { nombres, apellidos, documento }, reemplazar }
+  // Contacto (celular o correo) y, si se pidió, la cuenta de usuario
+  const contacto = validarContacto(c.pasajero)
+  const cuenta = c.cuenta ? { usuario: validarUsuario(c.cuenta.usuario), clave: validarClave(c.cuenta.clave) } : null
+
+  return {
+    viajeId,
+    asientos: [...asientos].sort((a, b) => a - b),
+    pasajero: { nombre, nombres, apellidos, documento, ...contacto },
+    cuenta,
+    reemplazar,
+  }
 }

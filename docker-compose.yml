@@ -1,0 +1,34 @@
+# Base de datos PostgreSQL en Docker (solo para desarrollo local).
+# - Solo escucha en 127.0.0.1: no se expone a la red ni a internet.
+# - La primera vez crea la base y ejecuta database/migrations (001 a 004) en orden.
+# - Usa las mismas variables DB_NAME, DB_USER y DB_PASSWORD de backend/.env.
+#
+# Uso (desde la carpeta Cruz-del-Sur):
+#   docker compose --env-file backend/.env up -d     # iniciar
+#   docker compose --env-file backend/.env down      # detener (los datos se conservan)
+#   docker compose --env-file backend/.env down -v   # detener y BORRAR los datos (se vuelve a crear)
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: cruzdelsur-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Falta DB_NAME en backend/.env}
+      POSTGRES_USER: ${DB_USER:?Falta DB_USER en backend/.env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en backend/.env}
+      TZ: America/Lima
+      PGTZ: America/Lima
+    ports:
+      # Puerto 5433 en tu PC para no chocar con el PostgreSQL instalado (5432).
+      - "127.0.0.1:${DOCKER_DB_PORT:-5433}:5432"
+    volumes:
+      - cruzdelsur_datos:/var/lib/postgresql
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  cruzdelsur_datos:

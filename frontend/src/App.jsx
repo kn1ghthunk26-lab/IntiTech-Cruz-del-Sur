@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import './tema.css'
-import { Extras, Contacto, Pago } from './Extras'
+import './responsive.css'
+import './styles/mejoras.css'
+import { Extras, Contacto } from './Extras'
+import { Buscador } from './components/Buscador'
+import { MapaBus } from './components/MapaBus'
+import { CampoContacto, CamposCuenta } from './components/CamposCuenta'
+import { MisViajes } from './components/MisViajes'
+import { erroresContacto, erroresCuenta, contactoDe, DATOS_CONTACTO, DATOS_CUENTA } from './cuentas.utils'
+
+// Datos del pasajero al empezar una reserva: contacto por celular y sin cuenta
+const PASAJERO_INICIAL = { nombre: '', documento: '', ...DATOS_CONTACTO, crearCuenta: false, ...DATOS_CUENTA }
+import { MediosPago, MarcaDesarrollador } from './components/Marca'
+import { Pago } from './pages/booking/Pago'
+import { Comprobante } from './pages/booking/Comprobante'
+import { Admin } from './pages/admin/Admin'
 import { CiudadImg } from './Ciudades'
 import { Carrusel } from './Carrusel'
-import { BusImg, FlotaDetalle, resumenDe } from './Flota'
-import { useCiudades, buscarViajes, obtenerAsientos, crearReserva, hoyLocal, fechaEn, horaDe, fechaDe } from './api'
+import { BusImg, FlotaDetalle } from './Flota'
+import { resumenDe } from './flota.utils'
+import { buscarViajes, obtenerAsientos, crearReserva, enviarSolicitud, registrarCuenta, loginCuenta, hoyLocal, horaDe, fechaDe, soles } from './api'
 import {
   SERVICIOS,
   SERVICIOS_INICIO,
@@ -30,7 +45,7 @@ const MENU = [
 ]
 
 // Vistas que forman parte del flujo de simulación (pasos 2 a 5)
-const PASO_DE_VISTA = { resultados: 2, servicio: 3, asientos: 4, datos: 5, resumen: 5, pago: 6 }
+const PASO_DE_VISTA = { resultados: 2, servicio: 3, asientos: 4, datos: 5, resumen: 5, pago: 6, comprobante: 7 }
 
 /* =====================================================
    Piezas reutilizables
@@ -39,7 +54,7 @@ function AvisoSimulacion() {
   return (
     <div className="aviso aviso-rojo">
       <strong>Simulación académica:</strong>
-      <span>esta acción no genera una reserva real ni procesa pagos.</span>
+      <span>las reservas y los pagos son de prueba: no se cobra dinero real.</span>
     </div>
   )
 }
@@ -128,8 +143,8 @@ function Pie({ irA }) {
       <div className="franja" />
       <div className="pie-interior">
         <p>
-          <strong>Prototipo académico.</strong> No es un canal oficial de venta. No procesa
-          reservas ni pagos.
+          <strong>Prototipo académico.</strong> No es un canal oficial de venta. Las reservas y los
+          pagos son simulados: no se cobra dinero real.
         </p>
         <p>
           Canales de referencia: WhatsApp 993 555 276 · Terminal Lima: Av. Javier Prado 1109, La
@@ -141,9 +156,10 @@ function Pie({ irA }) {
           <button onClick={() => irA('contacto')}>Contacto</button>
         </div>
         <div className="pie-botones">
-          <button onClick={() => irA('admin')}>Acceso administración (demo)</button>
+          <button onClick={() => irA('admin')}>Acceso administración</button>
         </div>
       </div>
+      <MarcaDesarrollador />
     </footer>
   )
 }
@@ -151,82 +167,6 @@ function Pie({ irA }) {
 /* =====================================================
    1. Inicio y buscador
    ===================================================== */
-function Buscador({ busqueda, setBusqueda, onBuscar }) {
-  const [error, setError] = useState('')
-  const { ciudades, enLinea } = useCiudades()
-
-  function cambiar(campo, valor) {
-    setBusqueda({ ...busqueda, [campo]: valor })
-  }
-
-  function enviar(event) {
-    event.preventDefault()
-    if (!busqueda.destino) return setError('Elige una ciudad de destino.')
-    if (busqueda.destino === busqueda.origen)
-      return setError('El origen y el destino deben ser distintos.')
-    setError('')
-    onBuscar()
-  }
-
-  return (
-    <form className="buscador" onSubmit={enviar} noValidate>
-      <div className="buscador-campos">
-        <label>
-          Origen
-          <select value={busqueda.origen} onChange={(e) => cambiar('origen', e.target.value)}>
-            {ciudades.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Destino
-          <select value={busqueda.destino} onChange={(e) => cambiar('destino', e.target.value)}>
-            <option value="">Elige destino</option>
-            {ciudades.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Fecha de viaje
-          <input
-            type="date"
-            min={hoyLocal()}
-            max={enLinea ? fechaEn(13) : undefined}
-            value={busqueda.fecha}
-            onChange={(e) => cambiar('fecha', e.target.value)}
-          />
-        </label>
-        <label>
-          Tipo de viaje
-          <select value={busqueda.tipo} onChange={(e) => cambiar('tipo', e.target.value)}>
-            <option>Solo ida</option>
-            <option>Ida y vuelta (demo)</option>
-          </select>
-        </label>
-        <label>
-          Pasajeros
-          <select
-            value={busqueda.pasajeros}
-            onChange={(e) => cambiar('pasajeros', Number(e.target.value))}
-          >
-            {[1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <button className="btn btn-primario" type="submit">
-        Buscar viajes
-      </button>
-      <ErrorCampo texto={error} />
-    </form>
-  )
-}
-
 function Inicio({ busqueda, setBusqueda, onBuscar, simular, irA }) {
   return (
     <>
@@ -241,6 +181,8 @@ function Inicio({ busqueda, setBusqueda, onBuscar, simular, irA }) {
       </section>
 
       <AvisoSimulacion />
+
+      <MediosPago />
 
       <section className="seccion">
         <h2>Destinos destacados</h2>
@@ -529,31 +471,70 @@ function Noticias({ noticias }) {
    7. Pasajero frecuente
    ===================================================== */
 function Pasajero({ sesion, setSesion, simular }) {
-  const [datos, setDatos] = useState({ nombre: '', correo: '', clave: '' })
+  const [datos, setDatos] = useState({ nombre: '', documento: '', ...DATOS_CONTACTO, ...DATOS_CUENTA })
   const [destinos, setDestinos] = useState([])
   const [errores, setErrores] = useState({})
+  const [acceso, setAcceso] = useState({ usuario: '', clave: '' })
+  const [errorAcceso, setErrorAcceso] = useState('')
+  const [errorRegistro, setErrorRegistro] = useState('')
+  const [enviando, setEnviando] = useState(false)
 
   function alternarDestino(ciudad) {
     setDestinos(destinos.includes(ciudad) ? destinos.filter((d) => d !== ciudad) : [...destinos, ciudad])
   }
 
-  function crearSesion(nombre, ciudades) {
+  // "cuenta" = { token, usuario } cuando es una cuenta real guardada en la base de datos
+  function crearSesion(nombre, ciudades, cuenta = null) {
     setSesion({
       nombre,
       destinos: ciudades,
+      cuenta,
       prefs: { viajes: true, recordatorios: true, cambios: false },
       canal: 'Correo',
       notifs: [{ id: 1, texto: 'Bienvenido/a a tu cuenta de demostración.', leida: false }],
     })
   }
 
-  function crearCuenta(event) {
+  async function iniciarSesion(event) {
+    event.preventDefault()
+    if (!acceso.usuario.trim() || !acceso.clave) return setErrorAcceso('Escribe tu usuario y contraseña.')
+    setEnviando(true)
+    setErrorAcceso('')
+    try {
+      const r = await loginCuenta(acceso.usuario.trim(), acceso.clave)
+      crearSesion(r.nombre, [], { token: r.token, usuario: r.usuario })
+    } catch (e) {
+      setErrorAcceso(e.status ? e.message : 'No hay conexión con el servidor.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  async function crearCuenta(event) {
     event.preventDefault()
     const e = {}
     if (!datos.nombre.trim()) e.nombre = 'Escribe un nombre (puede ser ficticio).'
-    if (!datos.correo.includes('@')) e.correo = 'Escribe un correo ficticio con @.'
+    if (!/^\d{8}$/.test(datos.documento)) e.documento = 'Escribe un documento ficticio de 8 dígitos.'
+    Object.assign(e, erroresContacto(datos), erroresCuenta(datos))
     setErrores(e)
-    if (Object.keys(e).length === 0) crearSesion(datos.nombre.trim(), destinos)
+    if (Object.keys(e).length) return
+    setEnviando(true)
+    setErrorRegistro('')
+    try {
+      await registrarCuenta({
+        nombre: datos.nombre.trim(),
+        documento: datos.documento,
+        ...contactoDe(datos),
+        usuario: datos.usuario,
+        clave: datos.clave,
+      })
+      const r = await loginCuenta(datos.usuario, datos.clave)
+      crearSesion(r.nombre, destinos, { token: r.token, usuario: r.usuario })
+    } catch (err) {
+      setErrorRegistro(err.status ? err.message : 'No hay conexión con el servidor.')
+    } finally {
+      setEnviando(false)
+    }
   }
 
   function entrarMuestra() {
@@ -588,6 +569,8 @@ function Pasajero({ sesion, setSesion, simular }) {
       <section className="pagina">
         <h1>Hola, {sesion.nombre}</h1>
         <Aviso>Cuenta de demostración: no se envían correos ni mensajes reales.</Aviso>
+
+        {sesion.cuenta && <MisViajes token={sesion.cuenta.token} usuario={sesion.cuenta.usuario} />}
 
         <h2 className="subtitulo">
           Viajes disponibles de tu interés <Chip>Dato de demostración</Chip>
@@ -676,15 +659,45 @@ function Pasajero({ sesion, setSesion, simular }) {
     )
   }
 
-  /* ----- Sin sesión: crear cuenta ----- */
+  /* ----- Sin sesión: iniciar sesión o crear cuenta ----- */
   return (
     <section className="pagina">
       <h1>Pasajero frecuente</h1>
       <Aviso>
-        Cuenta de demostración: no se guarda nada ni se envían notificaciones reales. Usa datos
-        ficticios.
+        Cuenta de demostración: se guarda en la base de datos de prueba, sin envíos reales de correos ni
+        mensajes. Usa datos ficticios.
       </Aviso>
-      <form className="panel formulario formulario-ancho" onSubmit={crearCuenta} noValidate>
+
+      <form className="panel formulario" onSubmit={iniciarSesion} noValidate aria-labelledby="titulo-acceso">
+        <h2 className="subtitulo" id="titulo-acceso">Ya tengo cuenta</h2>
+        <label className="campo">
+          Usuario
+          <input
+            value={acceso.usuario}
+            autoComplete="username"
+            autoCapitalize="none"
+            onChange={(e) => setAcceso({ ...acceso, usuario: e.target.value })}
+          />
+        </label>
+        <label className="campo">
+          Contraseña
+          <input
+            type="password"
+            value={acceso.clave}
+            autoComplete="current-password"
+            onChange={(e) => setAcceso({ ...acceso, clave: e.target.value })}
+          />
+        </label>
+        <ErrorCampo texto={errorAcceso} />
+        <div className="botones-fila">
+          <button className="btn btn-primario" type="submit" disabled={enviando}>
+            Iniciar sesión
+          </button>
+        </div>
+      </form>
+
+      <form className="panel formulario formulario-ancho" onSubmit={crearCuenta} noValidate aria-labelledby="titulo-registro">
+        <h2 className="subtitulo" id="titulo-registro">Crear cuenta</h2>
         <label className="campo">
           Nombre (ficticio)
           <input
@@ -695,22 +708,18 @@ function Pasajero({ sesion, setSesion, simular }) {
           <ErrorCampo texto={errores.nombre} />
         </label>
         <label className="campo">
-          Correo (ficticio)
+          N.º de documento ficticio (8 dígitos)
           <input
-            className={errores.correo ? 'invalido' : ''}
-            value={datos.correo}
-            onChange={(e) => setDatos({ ...datos, correo: e.target.value })}
+            className={errores.documento ? 'invalido' : ''}
+            value={datos.documento}
+            inputMode="numeric"
+            maxLength={8}
+            onChange={(e) => setDatos({ ...datos, documento: e.target.value.replace(/\D/g, '') })}
           />
-          <ErrorCampo texto={errores.correo} />
+          <ErrorCampo texto={errores.documento} />
         </label>
-        <label className="campo">
-          Contraseña de muestra
-          <input
-            type="password"
-            value={datos.clave}
-            onChange={(e) => setDatos({ ...datos, clave: e.target.value })}
-          />
-        </label>
+        <CampoContacto datos={datos} setDatos={setDatos} errores={errores} />
+        <CamposCuenta datos={datos} setDatos={setDatos} errores={errores} />
 
         <fieldset className="intereses">
           <legend>Destinos de interés</legend>
@@ -724,9 +733,10 @@ function Pasajero({ sesion, setSesion, simular }) {
           </div>
         </fieldset>
 
+        <ErrorCampo texto={errorRegistro} />
         <div className="botones-fila">
-          <button className="btn btn-primario" type="submit">
-            Crear cuenta (simulada)
+          <button className="btn btn-primario" type="submit" disabled={enviando}>
+            {enviando ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
           <button className="btn btn-borde" type="button" onClick={entrarMuestra}>
             Entrar con cuenta de muestra
@@ -740,39 +750,78 @@ function Pasajero({ sesion, setSesion, simular }) {
 /* =====================================================
    8. Atención al cliente
    ===================================================== */
+const TIPOS_ATENCION = [
+  ['CONSULTA', 'Consulta'],
+  ['QUEJA', 'Queja'],
+  ['RECLAMO', 'Reclamo'],
+  ['SUGERENCIA', 'Sugerencia'],
+  ['DEVOLUCION', 'Solicitud de devolución'],
+  ['CAMBIO', 'Solicitud de cambio'],
+]
+
 function Atencion({ registrarConsulta }) {
-  const vacio = { tipo: 'Consulta', nombre: '', mensaje: '' }
+  const vacio = { tipo: 'CONSULTA', nombre: '', codigoReserva: '', mensaje: '' }
   const [datos, setDatos] = useState(vacio)
   const [errores, setErrores] = useState({})
-  const [enviado, setEnviado] = useState(false)
+  const [enviado, setEnviado] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const pideCodigo = ['DEVOLUCION', 'CAMBIO'].includes(datos.tipo)
 
-  function enviar(event) {
+  async function enviar(event) {
     event.preventDefault()
     const e = {}
     if (!datos.nombre.trim()) e.nombre = 'Escribe un nombre (puede ser ficticio).'
     if (datos.mensaje.trim().length < 10) e.mensaje = 'El mensaje debe tener al menos 10 caracteres.'
+    if (pideCodigo && !datos.codigoReserva.trim()) e.codigo = 'Indica el número de reserva (RES-…) o de boleta (B001-…).'
     setErrores(e)
-    if (Object.keys(e).length > 0) return setEnviado(false)
-    registrarConsulta({ ...datos, nombre: datos.nombre.trim(), mensaje: datos.mensaje.trim() })
-    setDatos(vacio)
-    setEnviado(true)
+    if (Object.keys(e).length > 0) return setEnviado('')
+    const limpio = { ...datos, nombre: datos.nombre.trim(), mensaje: datos.mensaje.trim(), codigoReserva: datos.codigoReserva.trim() }
+    setEnviando(true)
+    try {
+      const r = await enviarSolicitud(limpio)
+      setEnviado(`Solicitud ${r.numero} registrada. El administrador la verá en su panel.`)
+      setDatos(vacio)
+    } catch (err) {
+      if (err.status && err.status < 500) {
+        setErrores({ mensaje: err.message })
+      } else {
+        // Sin conexión: se guarda solo en pantalla, como antes.
+        registrarConsulta(limpio)
+        setEnviado('Sin conexión con el servidor: el registro quedó solo en esta pantalla.')
+        setDatos(vacio)
+      }
+    } finally {
+      setEnviando(false)
+    }
   }
 
   return (
     <section className="pagina">
       <h1>Atención al cliente</h1>
       <Aviso>
-        Formulario de demostración: el registro es simulado y aparece en la bandeja del panel. No
-        escribas datos reales.
+        Formulario de demostración: consultas, quejas, reclamos, sugerencias y pedidos de devolución o
+        cambio llegan al panel del administrador. No escribas datos reales.
       </Aviso>
       <form className="panel formulario" onSubmit={enviar} noValidate>
         <label className="campo">
           Tipo
           <select value={datos.tipo} onChange={(e) => setDatos({ ...datos, tipo: e.target.value })}>
-            <option>Consulta</option>
-            <option>Queja</option>
-            <option>Reclamo</option>
+            {TIPOS_ATENCION.map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
           </select>
+        </label>
+        <label className="campo">
+          N.º de reserva o boleta {pideCodigo ? '' : '(opcional)'}
+          <input
+            className={errores.codigo ? 'invalido' : ''}
+            placeholder="RES-123 o B001-000001"
+            value={datos.codigoReserva}
+            onChange={(e) => setDatos({ ...datos, codigoReserva: e.target.value.toUpperCase() })}
+          />
+          <ErrorCampo texto={errores.codigo} />
         </label>
         <label className="campo">
           Nombre (ficticio)
@@ -794,19 +843,19 @@ function Atencion({ registrarConsulta }) {
           <ErrorCampo texto={errores.mensaje} />
         </label>
         <div>
-          <button className="btn btn-primario" type="submit">
-            Enviar (simulado)
+          <button className="btn btn-primario" type="submit" disabled={enviando}>
+            {enviando ? 'Enviando…' : 'Enviar'}
           </button>
         </div>
         {enviado && (
           <p className="ok-campo" role="status">
-            Registro simulado guardado en la bandeja del panel. No se envió a ningún canal real.
+            {enviado}
           </p>
         )}
       </form>
       <p className="texto-suave">
-        Las consultas, quejas y reclamos enviados se registran en la bandeja del panel
-        administrativo (registro simulado en esta etapa).
+        Las solicitudes se guardan en la base de datos de demostración y las atiende el
+        administrador.
       </p>
     </section>
   )
@@ -874,8 +923,7 @@ function Resultados({ busqueda, verServicio }) {
       {!cargando && !fallo && viajes.length === 0 && (
         <Aviso>
           No hay salidas programadas para esa fecha. La base de demostración tiene viajes entre
-          todas las ciudades durante 14 días a partir de la fecha en que se cargaron los datos.
-          Prueba con otra fecha.
+          todas las ciudades desde hoy hasta 3 meses después. Prueba con otra fecha.
         </Aviso>
       )}
 
@@ -885,9 +933,10 @@ function Resultados({ busqueda, verServicio }) {
           <div className="grid grid-4">
             {viajes.map((v) => {
               const sinCupo = v.asientos_libres < busqueda.pasajeros
+              const salio = v.vendible === false
               const otroDia = fechaDe(v.llegada) !== fechaDe(v.salida)
               return (
-                <article className="tarjeta" key={v.id}>
+                <article className={salio ? 'tarjeta tarjeta-salio' : 'tarjeta'} key={v.id} data-testid="viaje">
                   <BusImg nombre={v.servicio} />
                   <h3>{v.servicio}</h3>
                   <p>Salida: {horaDe(v.salida)}</p>
@@ -904,10 +953,10 @@ function Resultados({ busqueda, verServicio }) {
                   </p>
                   <button
                     className="btn btn-primario btn-chico"
-                    disabled={sinCupo}
+                    disabled={sinCupo || salio}
                     onClick={() => verServicio(v.servicio, null, v)}
                   >
-                    {sinCupo ? 'Sin asientos suficientes' : 'Ver detalle'}
+                    {salio ? 'Venta cerrada: ya salió' : sinCupo ? 'Sin asientos suficientes' : 'Ver detalle'}
                   </button>
                 </article>
               )
@@ -979,7 +1028,10 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
     cargando: Boolean(viajeId),
     ocupados: OCUPADOS,
     total: TOTAL_ASIENTOS,
+    asientos: Array.from({ length: TOTAL_ASIENTOS }, (_, i) => ({ numero: i + 1, piso: 1, tipo: null })),
+    servicio: null,
     fuente: 'demo',
+    vendible: true,
   })
 
   useEffect(() => {
@@ -992,7 +1044,12 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
           cargando: false,
           ocupados: d.asientos.filter((x) => x.ocupado).map((x) => x.numero),
           total: d.capacidad,
+          asientos: d.asientos.map(({ numero, piso, tipo }) => ({ numero, piso, tipo })),
+          servicio: d.servicio,
           fuente: 'api',
+          vendible: d.vendible !== false,
+          rutaEstado: d.ruta_estado || 'ACTIVA',
+          rutaMotivo: d.ruta_motivo || '',
         })
       )
       .catch(() => activo && setMapa((m) => ({ ...m, cargando: false, fuente: 'demo' })))
@@ -1009,9 +1066,6 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
     setElegidos([...base, n])
   }
 
-  const filas = []
-  for (let n = 1; n <= mapa.total; n += 4) filas.push([n, n + 1, n + 2, n + 3])
-
   const lista = [...elegidos].sort((a, b) => a - b)
 
   function boton(n) {
@@ -1023,7 +1077,7 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
         key={n}
         type="button"
         className={clase}
-        disabled={ocupado || mapa.cargando}
+        disabled={ocupado || mapa.cargando || !mapa.vendible}
         aria-pressed={elegido}
         aria-label={`Asiento ${n}${ocupado ? ', ocupado' : elegido ? ', seleccionado' : ''}`}
         onClick={() => alternar(n)}
@@ -1038,6 +1092,19 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
       <Pasos actual={4} />
       <h1>Elige tus asientos</h1>
       {mensaje && <Aviso>{mensaje}</Aviso>}
+      {!mapa.vendible && (
+        <div className="aviso aviso-rojo" role="alert">
+          <strong>Venta cerrada:</strong>
+          <span>
+            {mapa.rutaEstado === 'PAUSADA'
+              ? `la ruta está pausada temporalmente${mapa.rutaMotivo ? ` (${mapa.rutaMotivo})` : ''}.`
+              : mapa.rutaEstado === 'RETIRADA'
+                ? 'esta ruta ya no está disponible.'
+                : 'este bus ya salió.'}{' '}
+            Vuelve a los resultados y elige otra salida.
+          </span>
+        </div>
+      )}
       <Aviso>
         {mapa.cargando
           ? 'Cargando asientos…'
@@ -1053,26 +1120,26 @@ function Asientos({ cantidad, elegidos, setElegidos, volver, continuar, viajeId,
         <span className="chip">▨ Ocupado</span>
       </div>
 
-      <div className="asientos" role="group" aria-label="Mapa de asientos">
-        {filas.map((fila) => (
-          <div className="asientos-fila" key={fila[0]}>
-            {boton(fila[0])}
-            {boton(fila[1])}
-            <span className="pasillo" aria-hidden="true" />
-            {boton(fila[2])}
-            {boton(fila[3])}
-          </div>
-        ))}
-      </div>
+      <MapaBus asientos={mapa.asientos} servicio={mapa.servicio} boton={boton} />
 
-      <p>
-        Seleccionados: {lista.length ? lista.join(', ') : 'ninguno'} de {cantidad}
+      <p className="asientos-estado" aria-live="polite">
+        <strong>
+          Asientos elegidos: {lista.length} de {cantidad}
+        </strong>
+        {lista.length > 0 && <span> (n.º {lista.join(', ')})</span>}
+        {lista.length < cantidad && mapa.vendible && (
+          <span className="asientos-falta">
+            {' '}
+            Elige {cantidad - lista.length} asiento{cantidad - lista.length > 1 ? 's' : ''} más para continuar
+            {cantidad > 1 ? ` (viajan ${cantidad} pasajeros)` : ''}.
+          </span>
+        )}
       </p>
       <div className="botones-fila">
         <button className="btn btn-borde" onClick={volver}>
           ← Volver
         </button>
-        <button className="btn btn-primario" disabled={elegidos.length !== cantidad} onClick={continuar}>
+        <button className="btn btn-primario" disabled={elegidos.length !== cantidad || !mapa.vendible} onClick={continuar}>
           Continuar
         </button>
       </div>
@@ -1088,6 +1155,8 @@ function DatosPasajero({ datos, setDatos, volver, continuar, guardando, errorSer
     const e = {}
     if (!datos.nombre.trim()) e.nombre = 'Escribe un nombre (puede ser ficticio).'
     if (!/^\d{8}$/.test(datos.documento.trim())) e.documento = 'Escribe un documento ficticio de 8 dígitos.'
+    Object.assign(e, erroresContacto(datos))
+    if (datos.crearCuenta) Object.assign(e, erroresCuenta(datos))
     setErrores(e)
     if (Object.keys(e).length === 0) continuar()
   }
@@ -1118,6 +1187,19 @@ function DatosPasajero({ datos, setDatos, volver, continuar, guardando, errorSer
           />
           <ErrorCampo texto={errores.documento} />
         </label>
+
+        <CampoContacto datos={datos} setDatos={setDatos} errores={errores} />
+
+        <label className="check crear-cuenta">
+          <input
+            type="checkbox"
+            checked={datos.crearCuenta}
+            onChange={(e) => setDatos({ ...datos, crearCuenta: e.target.checked })}
+          />
+          Crear una cuenta con usuario y contraseña para ver mis viajes en «Pasajero frecuente»
+        </label>
+        {datos.crearCuenta && <CamposCuenta datos={datos} setDatos={setDatos} errores={errores} />}
+
         <p className="texto-suave">No escribas datos personales reales.</p>
         <ErrorCampo texto={errorServidor} />
         <div className="botones-fila">
@@ -1145,7 +1227,13 @@ function Resumen({ busqueda, servicio, viaje, asientos, guardada, volver, nueva,
       {guardada && (
         <Aviso>
           Reserva simulada <strong>{guardada.codigo}</strong> guardada en la base de datos de demostración:
-          estos asientos aparecerán ocupados en nuevas búsquedas de este viaje. No se genera boleto ni pago.
+          estos asientos aparecerán ocupados en nuevas búsquedas de este viaje hasta la hora de salida.
+        </Aviso>
+      )}
+      {guardada?.cuenta && (
+        <Aviso>
+          Cuenta <strong>{guardada.cuenta}</strong> lista: entra en «Pasajero frecuente» con tu usuario y contraseña
+          para ver tus viajes.
         </Aviso>
       )}
       {viaje && !guardada && (
@@ -1171,11 +1259,11 @@ function Resumen({ busqueda, servicio, viaje, asientos, guardada, volver, nueva,
           <dd>{servicio}</dd>
           <dt>Asientos (simulados)</dt>
           <dd>{lista}</dd>
-          <dt>Precio referencial</dt>
+          <dt>{guardada ? 'Total a pagar' : 'Precio referencial'}</dt>
           <dd>
-            S/ {tarifa * busqueda.pasajeros}
+            S/ {guardada ? soles(guardada.amount_cents) : tarifa * busqueda.pasajeros}
             {busqueda.pasajeros > 1 ? ` (S/ ${tarifa} × ${busqueda.pasajeros})` : ''}{' '}
-            <Chip>Dato de demostración</Chip>
+            <Chip>{guardada ? 'Calculado por el servidor' : 'Dato de demostración'}</Chip>
           </dd>
         </dl>
       </div>
@@ -1183,132 +1271,13 @@ function Resumen({ busqueda, servicio, viaje, asientos, guardada, volver, nueva,
         <button className="btn btn-borde" onClick={volver}>
           ← Corregir datos
         </button>
-        <button className="btn btn-borde" onClick={irPago}>
-          Ir a pago (maqueta)
-        </button>
-        <button className="btn btn-primario" onClick={nueva}>
+        <button className="btn btn-borde" onClick={nueva}>
           Nueva simulación
         </button>
+        <button className="btn btn-primario" onClick={irPago} disabled={!guardada}>
+          Continuar al pago
+        </button>
       </div>
-    </section>
-  )
-}
-
-/* =====================================================
-   Panel administrativo (demo)
-   ===================================================== */
-function Admin({ consultas, simulaciones, noticias, setNoticias }) {
-  const [titulo, setTitulo] = useState('')
-  const [error, setError] = useState('')
-
-  function agregar(event) {
-    event.preventDefault()
-    if (titulo.trim().length < 3) return setError('El título debe tener al menos 3 caracteres.')
-    setNoticias([...noticias, { id: Date.now(), titulo: titulo.trim() }])
-    setTitulo('')
-    setError('')
-  }
-
-  return (
-    <section className="pagina">
-      <h1>Panel administrativo (demo)</h1>
-      <Aviso>
-        Acceso de demostración sin contraseña. Los datos viven en memoria y se pierden al recargar
-        la página.
-      </Aviso>
-
-      <h2 className="subtitulo">Bandeja de atención al cliente</h2>
-      {consultas.length === 0 ? (
-        <div className="panel">
-          <p>Aún no hay consultas, quejas ni reclamos registrados.</p>
-        </div>
-      ) : (
-        <div className="tabla-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Tipo</th>
-                <th>Nombre</th>
-                <th>Mensaje</th>
-              </tr>
-            </thead>
-            <tbody>
-              {consultas.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.tipo}</td>
-                  <td>{c.nombre}</td>
-                  <td>{c.mensaje}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <h2 className="subtitulo">Simulaciones de reserva</h2>
-      {simulaciones.length === 0 ? (
-        <div className="panel">
-          <p>Aún no hay simulaciones. Completa los cinco pasos desde el inicio.</p>
-        </div>
-      ) : (
-        <div className="tabla-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Ruta</th>
-                <th>Fecha</th>
-                <th>Servicio</th>
-                <th>Asientos</th>
-                <th>Precio ref. (S/)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {simulaciones.map((r) => (
-                <tr key={r.codigo}>
-                  <td>{r.codigo}</td>
-                  <td>{r.ruta}</td>
-                  <td>{r.fecha}</td>
-                  <td>{r.servicio}</td>
-                  <td>{r.asientos}</td>
-                  <td>{r.precio}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <h2 className="subtitulo">Noticias</h2>
-      <form className="panel formulario" onSubmit={agregar} noValidate>
-        <label className="campo">
-          Título del artículo (ficticio)
-          <input
-            className={error ? 'invalido' : ''}
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-          />
-          <ErrorCampo texto={error} />
-        </label>
-        <div>
-          <button className="btn btn-primario" type="submit">
-            Agregar noticia
-          </button>
-        </div>
-      </form>
-      <ul className="lista-simple">
-        {noticias.map((n) => (
-          <li key={n.id} className="panel notificacion">
-            <span>{n.titulo}</span>
-            <button
-              className="btn btn-borde btn-chico"
-              onClick={() => setNoticias(noticias.filter((x) => x.id !== n.id))}
-            >
-              Eliminar
-            </button>
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }
@@ -1329,11 +1298,12 @@ function App() {
   const [errorReserva, setErrorReserva] = useState('')
   const [mensajeAsientos, setMensajeAsientos] = useState('')
   const [asientos, setAsientos] = useState([])
-  const [pasajeroSim, setPasajeroSim] = useState({ nombre: '', documento: '' })
+  const [pasajeroSim, setPasajeroSim] = useState(PASAJERO_INICIAL)
   const [sesion, setSesion] = useState(null)
   const [noticias, setNoticias] = useState(NOTICIAS_INICIALES)
   const [consultas, setConsultas] = useState([])
   const [simulaciones, setSimulaciones] = useState([])
+  const [comprobante, setComprobante] = useState(null) // boleta emitida tras el pago simulado
 
   function irA(id) {
     setVista(id)
@@ -1347,7 +1317,8 @@ function App() {
     setErrorReserva('')
     setMensajeAsientos('')
     setAsientos([])
-    setPasajeroSim({ nombre: '', documento: '' })
+    setPasajeroSim(PASAJERO_INICIAL)
+    setComprobante(null)
   }
 
   // Desde el buscador de inicio
@@ -1390,14 +1361,16 @@ function App() {
         const r = await crearReserva({
           viajeId: viaje.id,
           asientos: lista,
-          pasajero: pasajeroSim,
+          pasajero: { nombre: pasajeroSim.nombre, documento: pasajeroSim.documento, ...contactoDe(pasajeroSim) },
+          cuenta: pasajeroSim.crearCuenta ? { usuario: pasajeroSim.usuario, clave: pasajeroSim.clave } : undefined,
           reemplazar: reserva && reserva.viajeId === viaje.id ? reserva.ids : [],
         })
         codigo = r.codigo
-        setReserva({ viajeId: viaje.id, ids: r.reservas, codigo: r.codigo })
+        setReserva({ viajeId: viaje.id, ids: r.reservas, codigo: r.codigo, amount_cents: r.amount_cents, cuenta: r.cuenta })
       } catch (e) {
         setGuardando(false)
-        if (e.status === 409) {
+        // 409 con lista de asientos = asientos ocupados; otro 409 (p. ej. usuario repetido) se muestra en el formulario
+        if (e.status === 409 && Array.isArray(e.detalle)) {
           setMensajeAsientos(`${e.message} Elige otros asientos.`)
           setAsientos([])
           irA('asientos')
@@ -1517,21 +1490,34 @@ function App() {
         {vista === 'contacto' && <Contacto />}
         {vista === 'pago' && (
           <Pago
+            reserva={reserva}
             busqueda={busqueda}
             servicio={servicio}
-            tarifa={viaje?.precio}
+            viaje={viaje}
             asientos={asientos}
+            documento={pasajeroSim.documento}
             volver={() => irA('resumen')}
+            onPagado={(c) => {
+              setComprobante(c)
+              irA('comprobante')
+            }}
+          />
+        )}
+        {vista === 'comprobante' && comprobante && (
+          <Comprobante
+            datos={comprobante}
+            instrucciones={comprobante.instrucciones}
+            nueva={() => {
+              reiniciarFlujo()
+              setBusqueda(BUSQUEDA_INICIAL)
+              setDesde('inicio')
+              irA('inicio')
+            }}
           />
         )}
 
         {vista === 'admin' && (
-          <Admin
-            consultas={consultas}
-            simulaciones={simulaciones}
-            noticias={noticias}
-            setNoticias={setNoticias}
-          />
+          <Admin noticias={noticias} setNoticias={setNoticias} consultasLocales={consultas} />
         )}
       </main>
       <Pie irA={irA} />

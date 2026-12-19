@@ -1,16 +1,20 @@
 import { query } from '../config/db.js'
 
-// Un asiento está ocupado si tiene boleto pagado/usado o una reserva activa sin vencer.
+// Un asiento está ocupado si tiene boleto pagado/usado, una reserva activa sin vencer
+// o una reserva confirmada (pagada).
 const OCUPADO = `(
   EXISTS (SELECT 1 FROM transporte.boleto bo
            WHERE bo.id_viaje = v.id_viaje AND bo.id_asiento = a.id_asiento
              AND bo.estado IN ('PAGADO', 'USADO'))
   OR EXISTS (SELECT 1 FROM transporte.reserva re
               WHERE re.id_viaje = v.id_viaje AND re.id_asiento = a.id_asiento
-                AND re.estado = 'ACTIVA' AND re.fecha_expiracion > now())
+                AND (re.estado = 'CONFIRMADA'
+                     OR (re.estado = 'ACTIVA' AND re.fecha_expiracion > now())))
 )`
 
 export async function buscarViajes({ origen, destino, fecha }) {
+  // Crea (una sola vez) las salidas de esa ruta y fecha si aún no existen
+  await query('SELECT transporte.generar_viajes($1, $2, $3::date)', [origen, destino, fecha])
   const r = await query(
     `SELECT v.id_viaje AS id,
             co.nombre AS origen, cd.nombre AS destino,
@@ -18,6 +22,7 @@ export async function buscarViajes({ origen, destino, fecha }) {
             v.fecha_salida AS salida, v.fecha_llegada AS llegada,
             v.precio_base AS precio,
             b.capacidad,
+            (v.fecha_salida > now()) AS vendible,
             b.capacidad - (SELECT COUNT(*) FROM transporte.asiento a
                             WHERE a.id_bus = v.id_bus AND ${OCUPADO})::int AS asientos_libres
        FROM transporte.viaje v
@@ -36,8 +41,13 @@ export async function buscarViajes({ origen, destino, fecha }) {
 
 export async function asientosDeViaje(idViaje) {
   const viaje = await query(
-    `SELECT v.id_viaje AS id, b.modelo AS servicio, b.capacidad
-       FROM transporte.viaje v JOIN transporte.bus b ON b.id_bus = v.id_bus
+    `SELECT v.id_viaje AS id, b.modelo AS servicio, b.capacidad,
+            v.fecha_salida AS salida,
+            (v.fecha_salida > now() AND ru.estado = 'ACTIVA' AND v.estado <> 'CANCELADO') AS vendible,
+            (v.fecha_salida <= now()) AS ya_salio, ru.estado AS ruta_estado, ru.motivo AS ruta_motivo
+       FROM transporte.viaje v
+       JOIN transporte.bus b   ON b.id_bus = v.id_bus
+       JOIN transporte.ruta ru ON ru.id_ruta = v.id_ruta
       WHERE v.id_viaje = $1`,
     [idViaje]
   )

@@ -86,6 +86,8 @@ export const PASOS = [
   '3. Servicio',
   '4. Asientos',
   '5. Pasajero y resumen',
+  '6. Pago (simulado)',
+  '7. Boleta',
 ]
 
 // "¿Por qué escogernos?" — [cifra grande, texto pequeño]
@@ -104,11 +106,11 @@ export const ESTADISTICAS = [
 export const FAQ = [
   [
     '¿Esta página vende pasajes reales?',
-    'No. Es un prototipo académico: no genera reservas ni procesa pagos.',
+    'No. Es un prototipo académico: guarda reservas de prueba y simula pagos, pero no cobra dinero real.',
   ],
   [
     '¿Cómo simulo un viaje?',
-    'Elige origen, destino y fecha en el buscador del inicio, o pulsa "Simular viaje" en cualquier destino. Luego sigue los cinco pasos.',
+    'Elige origen, destino y fecha en el buscador del inicio, o pulsa "Simular viaje" en cualquier destino. Luego sigue los pasos hasta la boleta.',
   ],
   [
     '¿Las tarifas y horarios son reales?',
@@ -119,8 +121,8 @@ export const FAQ = [
     'Sí, en la simulación puedes escoger asientos libres en un bus de 40 plazas. Los ocupados aparecen bloqueados.',
   ],
   [
-    '¿Funcionan Contacto y Pago?',
-    'Se muestran como maquetas visuales: los campos están deshabilitados y no se envía ni se cobra nada.',
+    '¿Cómo funciona el pago?',
+    'Puedes elegir tarjeta, Yape, Plin, transferencia o pago en efectivo. Todo es simulado: no se cobra nada. Con efectivo la boleta sale como pagada; con los demás métodos queda pendiente hasta que un administrador la confirme.',
   ],
 ]
 

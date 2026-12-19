@@ -38,7 +38,7 @@ h1, h2, h3 { color: #fff; }
 .tarjeta, .panel, .faq { border-color: var(--borde); }
 .tarjeta .imagen, .imagen { background: linear-gradient(145deg, #2c2c34, #15151a); }
 
-input, select, textarea, input:not([type]), input[type='text'], input[type='date'], input[type='password'] {
+input, select, textarea, input:not([type]), input[type='text'], input[type='date'], input[type='password'], input[type='email'] {
   background: #111115; color: var(--texto); border-color: #4a4a55; color-scheme: dark;
 }
 input::placeholder, textarea::placeholder { color: #70707a; }
