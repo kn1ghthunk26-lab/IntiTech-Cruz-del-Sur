@@ -1,4 +1,4 @@
-import { SERVICIOS, ESTADISTICAS, FAQ, FLOTA } from './data'
+import { ESTADISTICAS, FAQ, FLOTA } from './data'
 import { CiudadImg } from './Ciudades'
 import { BusImg } from './Flota'
 
@@ -101,55 +101,6 @@ export function Contacto() {
           <p className="texto-suave">Datos de referencia. Esta página no contacta con la empresa.</p>
         </div>
       </div>
-    </section>
-  )
-}
-
-export function Pago({ busqueda, servicio, tarifa, asientos, volver }) {
-  const s = SERVICIOS.find((x) => x.nombre === servicio)
-  const precio = tarifa ?? (s ? s.tarifa : null)
-  return (
-    <section className="pagina">
-      <ol className="pasos" aria-label="Pasos de la simulación">
-        <li className="paso activo" aria-current="step">6. Pago (maqueta)</li>
-      </ol>
-      <h1>Pago</h1>
-      <div className="aviso aviso-rojo">
-        <strong>Maqueta visual:</strong>
-        <span>no se ingresan datos de tarjeta ni se procesa ningún pago.</span>
-      </div>
-      <div className="grid grid-2">
-        <div className="panel">
-          <h3>Resumen</h3>
-          <p>
-            {busqueda.origen} → {busqueda.destino} · {servicio}
-          </p>
-          <p>Asientos: {[...asientos].sort((a, b) => a - b).join(', ')}</p>
-          <p>
-            <strong>Total referencial: S/ {precio !== null ? precio * busqueda.pasajeros : '—'}</strong>
-          </p>
-        </div>
-        <form className="panel formulario" onSubmit={(e) => e.preventDefault()}>
-          <h3>Método de pago</h3>
-          <fieldset disabled className="sin-borde">
-            <label className="check"><input type="radio" name="m" /> Tarjeta de crédito o débito</label>
-            <label className="check"><input type="radio" name="m" /> Billetera digital</label>
-            <label className="check"><input type="radio" name="m" /> Transferencia</label>
-            <label className="campo">
-              Número de tarjeta
-              <input placeholder="0000 0000 0000 0000" />
-            </label>
-          </fieldset>
-          <div>
-            <button className="btn btn-primario" type="button" disabled>
-              Pagar (deshabilitado)
-            </button>
-          </div>
-        </form>
-      </div>
-      <button className="btn btn-borde" onClick={volver}>
-        ← Volver al resumen
-      </button>
     </section>
   )
 }

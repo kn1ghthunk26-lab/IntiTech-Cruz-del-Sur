@@ -1,0 +1,14 @@
+{
+  "name": "cruz-del-sur-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas de punta a punta (Playwright) de la maqueta académica. No procesan pagos reales.",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "reporte": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0"
+  }
+}

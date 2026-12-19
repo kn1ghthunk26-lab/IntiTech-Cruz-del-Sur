@@ -6,7 +6,8 @@
   "description": "API de la maqueta academica Cruz del Sur (Node.js + Express + PostgreSQL)",
   "scripts": {
     "dev": "node --env-file=.env --watch src/server.js",
-    "start": "node --env-file=.env src/server.js"
+    "start": "node --env-file=.env src/server.js",
+    "test": "node --test test/"
   },
   "dependencies": {
     "cors": "^2.8.6",
